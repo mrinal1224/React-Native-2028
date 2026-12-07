@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import {
   View,
@@ -9,21 +9,35 @@ import {
   Pressable,
   Keyboard,
   ScrollView,
-  Alert,
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 
+import { supabase } from '../../../utils/supabase';
 import CategoryCard from '@/components/CategoryCard';
-import { categories, type Category } from '@/data/categories';
-
-import {useRouter} from 'expo-router'
-
+import type { Category } from '@/types/category';
 
 export default function HomeScreen() {
-   const router = useRouter()
-
-
+  const router = useRouter();
+  const [categoryList, setCategoryList] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!supabase) {
+      setError('Supabase is not configured. Check your .env file.');
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    supabase.from('category').select('id,name,image').then(({ data, error }) => {
+      if (!active) return;
+      if (error) setError(error.message);
+      else setCategoryList((data ?? []).map(item => ({ ...item, id: String(item.id) })));
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -32,13 +46,13 @@ export default function HomeScreen() {
     setSearchQuery('');
   };
 
-  // Handle category press
+  // Navigate to the category screen with its dynamic ID.
   const handleCategoryPress = (category: Category) => {
-     router.push({
-        pathname : '/category/[id]',
-        params : {id : category.id}
-     })
-  }; 
+    router.push({
+      pathname: '/category/[id]',
+      params: { id: category.id },
+    });
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -138,8 +152,11 @@ export default function HomeScreen() {
             Shop by Category
           </RNText>
 
+          {loading && <RNText>Loading categories...</RNText>}
+          {!!error && <RNText>{error}</RNText>}
+          {!loading && !error && categoryList.length === 0 && <RNText>No categories available.</RNText>}
           <View style={styles.categoryGrid}>
-            {categories.map((category) => (
+            {categoryList.map((category) => (
               <View
                 key={category.id}
                 style={styles.categoryWrapper}
